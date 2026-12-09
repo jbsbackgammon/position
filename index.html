@@ -73,21 +73,30 @@ body.jbsui { background: var(--color-100, #fff); color: var(--color-25, #1c2a3a)
 .jbsui .candidate-count-control button:not(:disabled):hover { background: var(--color-85, #cbd3dc); }
 .jbsui .candidate-count-control button:disabled { opacity: var(--opacity, .5); }
 .jbsui :is(button,input):focus-visible { outline: var(--width-focus-ring, 3px) solid var(--color-60, #75a9e2); outline-offset: -3px; }
-/* Use the shared border width for editor frames and separators, not artwork. */
-.jbsui .app-head, .jbsui .sidebar, .jbsui .output, .jbsui .candidate-count-control {
+/* Single-stroke editor frames. Adjacent elements share one border, not two. */
+.jbsui .app-head, .jbsui .sidebar, .jbsui .output, .jbsui .candidate-count-control,
+.jbsui .candidate-count-control button, .jbsui .message {
   border-width: var(--width-border, 1px);
 }
-.jbsui .app-head-main, .jbsui .app-head-options, .jbsui .list-column-headings,
+.jbsui .app-head-main, .jbsui .list-column-headings,
 .jbsui .position-nav, .jbsui .position-set:not(:last-child) {
-  border-bottom-width: var(--width-border, 1px);
+  border-bottom: var(--width-border, 1px) solid var(--color-85, #d4dde6);
 }
-.jbsui .event-list, .jbsui .game-grid { border-top-width: var(--width-border, 1px); }
-.jbsui .game-title { border-left-width: var(--width-border, 1px); border-right-width: var(--width-border, 1px); }
-.jbsui .game-grid { border-left-width: var(--width-border, 1px); }
+/* The parent frame already supplies these outer edges. */
+.jbsui .app-head-options { border-bottom: 0; }
+.jbsui .event-list { border-top: 0; }
+.jbsui .list-column-headings { box-shadow: none; }
+.jbsui .white-player { border: 0; }
+.jbsui .game-title { border-left: 0; border-right: 0; }
+.jbsui .game-grid {
+  border-top: var(--width-border, 1px) solid var(--color-85, #d4dde6);
+  border-left: 0;
+}
 .jbsui .action-cell, .jbsui .cube-cell, .jbsui .action-cell.inactive-cell, .jbsui .cube-cell.inactive-cell {
-  border-right-width: var(--width-border, 1px) !important;
-  border-bottom-width: var(--width-border, 1px) !important;
+  border-right: var(--width-border, 1px) solid var(--color-85, #d4dde6) !important;
+  border-bottom: var(--width-border, 1px) solid var(--color-85, #d4dde6) !important;
 }
+.jbsui .game-grid > .action-cell:nth-child(4n) { border-right: 0 !important; }
 .jbsui .option-separator { width: var(--width-border, 1px); }
 
 /* One sticky filename/player header per imported file. */
