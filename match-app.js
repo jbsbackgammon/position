@@ -1,8 +1,8 @@
 "use strict";
 const $=s=>document.querySelector(s);
 const normalLabel=$("#moveAfterNormal").closest("label"),goldLabel=$("#moveAfterGold").closest("label"),beforeLabel=document.createElement("label"),moveGroupLabel=document.createElement("span");beforeLabel.className="actual-move-toggle";beforeLabel.innerHTML='<input id="moveBefore" name="moveAfterStyle" type="radio" value="before"><span>前</span>';moveGroupLabel.className="actual-move-toggle";moveGroupLabel.style.cursor="default";moveGroupLabel.textContent="ムーブ";normalLabel.before(moveGroupLabel,goldLabel);normalLabel.after(beforeLabel);$("#moveAfterNormal").checked=false;$("#moveAfterGold").checked=true;normalLabel.querySelector("span").textContent="後通常";goldLabel.querySelector("span").textContent="後金";
-const els={files:$("#xgFiles"),names:$("#fileNames"),title:$("#fileHeading"),list:$("#eventList"),preview:$("#preview"),msg:$("#message"),prev:$("#prevPosition"),next:$("#nextPosition"),navLabel:$("#positionNavLabel"),clear:$("#clearSelection"),showActual:$("#showActualMove"),showBest:$("#showBestMove"),showBand:$("#showSelectionBand"),moveBefore:$("#moveBefore"),moveNormal:$("#moveAfterNormal"),moveGold:$("#moveAfterGold"),pos:{disabled:true},ana:{disabled:true},downloadPng:$("#downloadPng"),downloadSvg:$("#downloadSvg")};
-let events=[],selected=new Set,previewIndex=0,candidateCount=5,exportInProgress=false;
+const els={files:$("#xgFiles"),list:$("#eventList"),preview:$("#preview"),msg:$("#message"),prev:$("#prevPosition"),next:$("#nextPosition"),navLabel:$("#positionNavLabel"),clear:$("#clearSelection"),showActual:$("#showActualMove"),showBest:$("#showBestMove"),showBand:$("#showSelectionBand"),moveBefore:$("#moveBefore"),moveNormal:$("#moveAfterNormal"),moveGold:$("#moveAfterGold"),pos:{disabled:true},ana:{disabled:true},downloadPng:$("#downloadPng"),downloadSvg:$("#downloadSvg")};
+let events=[],loadedFiles=[],selected=new Set,previewIndex=0,candidateCount=5,exportInProgress=false;
 const MIN_CANDIDATE_COUNT=1;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nativeSetTransform=CanvasRenderingContext2D.prototype.setTransform;
@@ -133,7 +133,27 @@ function turnRows(items){
   return rows;
 }
 function cubeButton(item,mark=null,forceInactive=false){if(!item)return forceInactive?'<span class="inactive-cube-fill" aria-hidden="true"></span>':"";const e=item.e,inactive=mark===null&&(forceInactive||e.cubeOwner==="opponent"),value=mark??(e.label==="ノーダブル"?"":e.cubeValue*2),role=mark===null?"double":"response";return`<button class="cube-choice ${errorClass(e,role)} ${selected.has(item.i)?"active":""} ${inactive?"inactive":""}" data-i="${item.i}" aria-pressed="${selected.has(item.i)}" ${inactive?"disabled aria-disabled=\"true\"":""}><span class="cube-token">${value}</span>${selectionCorner(item.i)}</button>`}
-function renderList(){if(!events.length){els.list.innerHTML='<div class="empty">解析対象がありません</div>';return}const groups=new Map;events.forEach((e,i)=>{const key=`${e.fileName}\u0000${e.game}`;if(!groups.has(key)){const blackScore=e.side==="black"?e.playerScore:e.opponentScore,whiteScore=e.side==="white"?e.playerScore:e.opponentScore;groups.set(key,{game:e.game,blackScore,whiteScore,items:[]})}groups.get(key).items.push({e,i})});const first=events[0],head=`<div class="list-column-headings"><div class="player-heading black-player">${esc(first.player1)}</div><div class="player-heading white-player">${esc(first.player2)}</div></div>`;els.list.innerHTML=head+[...groups.values()].map(g=>`<section class="game-group"><div class="game-title">Game${g.game} : ${g.blackScore} - ${g.whiteScore}</div><div class="game-grid">${turnRows(g.items).map(row=>["black","white"].map(side=>{const turn=row[side],inactive=(row.inactiveBlack&&side==="black")||(row.inactiveWhite&&side==="white"),cube=turn?.responseCube?cubeButton(turn.responseCube,turn.action==="Take"?"T":"P"):turn?cubeButton(turn.cube,null,turn.opening||turn.forceCubeInactive):"",action=turn?.action?actionButton(turn.cube||turn.responseCube,turn.action):turn?.checker?eventButton(turn.checker.e,turn.checker.i):"";return`<div class="cube-cell ${inactive?"inactive-cell":""}">${cube}</div><div class="action-cell ${inactive?"inactive-cell":""}">${action}</div>`}).join("")).join("")}</div></section>`).join("");document.querySelectorAll(".event-button,.cube-choice:not(:disabled)").forEach(b=>b.onclick=()=>selectEvent(+b.dataset.i))}
+function renderList(){
+  if(!loadedFiles.length){els.list.innerHTML='<div class="empty">解析対象がありません</div>';return}
+  const groups=loadedFiles.map(file=>({name:file.name,first:null,games:new Map}));
+  events.forEach((e,i)=>{
+    const file=groups[e.fileIndex];
+    if(!file.first)file.first=e;
+    if(!file.games.has(e.game)){
+      const blackScore=e.side==="black"?e.playerScore:e.opponentScore,whiteScore=e.side==="white"?e.playerScore:e.opponentScore;
+      file.games.set(e.game,{game:e.game,blackScore,whiteScore,items:[]});
+    }
+    file.games.get(e.game).items.push({e,i});
+  });
+  const scrollTop=els.list.scrollTop,scrollLeft=els.list.scrollLeft;
+  els.list.innerHTML=groups.map(file=>{
+    const first=file.first,head=`<div class="list-column-headings"><div class="file-heading" title="${esc(file.name)}"><span>${esc(file.name)}</span></div><div class="player-heading black-player">${esc(first?.player1||"黒")}</div><div class="player-heading white-player">${esc(first?.player2||"白")}</div></div>`;
+    const games=[...file.games.values()].map(g=>`<section class="game-group"><div class="game-title">Game${g.game} : ${g.blackScore} - ${g.whiteScore}</div><div class="game-grid">${turnRows(g.items).map(row=>["black","white"].map(side=>{const turn=row[side],inactive=(row.inactiveBlack&&side==="black")||(row.inactiveWhite&&side==="white"),cube=turn?.responseCube?cubeButton(turn.responseCube,turn.action==="Take"?"T":"P"):turn?cubeButton(turn.cube,null,turn.opening||turn.forceCubeInactive):"",action=turn?.action?actionButton(turn.cube||turn.responseCube,turn.action):turn?.checker?eventButton(turn.checker.e,turn.checker.i):"";return`<div class="cube-cell ${inactive?"inactive-cell":""}">${cube}</div><div class="action-cell ${inactive?"inactive-cell":""}">${action}</div>`}).join("")).join("")}</div></section>`).join("");
+    return `<section class="file-group">${head}${games||'<div class="empty">解析対象がありません</div>'}</section>`;
+  }).join("");
+  els.list.scrollTop=scrollTop;els.list.scrollLeft=scrollLeft;
+  document.querySelectorAll(".event-button,.cube-choice:not(:disabled)").forEach(b=>b.onclick=()=>selectEvent(+b.dataset.i));
+}
 function analysisImageHeight(e){return e.type==="checker"?checkerDisplayData(e).rows.length*100:400}
 function candidateCountControl(e){if(e.type!=="checker")return"";const max=Math.max(1,e.rows.length),shown=Math.min(candidateCount,max);return`<div class="candidate-count-control" aria-label="表示する候補手の数"><span>候補手</span><button type="button" data-candidate-count="${shown-1}" aria-label="候補手を減らす" ${shown<=MIN_CANDIDATE_COUNT?"disabled":""}>△</button><output>${shown}</output><button type="button" data-candidate-count="${shown+1}" aria-label="候補手を増やす" ${shown>=max?"disabled":""}>▽</button></div>`}
 function renderPreview(){const targets=[...selected];els.downloadPng.disabled=els.downloadSvg.disabled=exportInProgress||!targets.length;els.clear.disabled=!targets.length;previewIndex=Math.max(0,Math.min(previewIndex,targets.length-1));els.prev.disabled=targets.length<2;els.next.disabled=targets.length<2;if(!targets.length){els.navLabel.textContent="";els.preview.className="preview empty-preview";els.preview.innerHTML="";return}const i=targets[previewIndex],e=events[i],move=Number.isInteger(e.moveNo)?`Move ${e.moveNo}`:"Cube Action",analysisHeight=analysisImageHeight(e);els.navLabel.textContent=`${positionNo(previewIndex)} / Game${e.game} / ${move}`;els.preview.className="preview";els.preview.innerHTML=`<div class="position-set"><section class="preview-panel"><div class="board">${boardSvg(e)}</div></section><section class="preview-panel"><div class="analysis"><canvas data-event="${i}" width="702" height="${analysisHeight}"></canvas></div>${candidateCountControl(e)}</section></div>`;const canvas=els.preview.querySelector(".analysis canvas[data-event]");drawAnalysis(canvas,e)}
@@ -158,7 +178,22 @@ async function svgPngBlob(svg,width,height){const url=URL.createObjectURL(new Bl
 function analysisPngBlob(e){const canvas=document.createElement("canvas");canvas.width=702;canvas.height=analysisImageHeight(e);drawAnalysis(canvas,e);const c=canvas.getContext("2d");c.save();c.resetTransform();c.globalAlpha=1;c.globalCompositeOperation="source-over";c.strokeStyle="#9da4aa";c.lineWidth=1;c.setLineDash([]);c.strokeRect(.5,.5,canvas.width-1,canvas.height-1);c.restore();return canvasPngBlob(canvas)}
 function exportBase(e,index){return`${positionNo(index)}_game${e.game}_move${Math.ceil(e.moveNo)}`}
 function timestampName(){const d=new Date,p=n=>String(n).padStart(2,"0");return`potisions_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.zip`}
-els.files.onchange=async()=>{els.msg.className="message";events=[];selected.clear();previewIndex=0;const files=[...els.files.files];els.title.textContent=files.length?files.map(f=>f.name).join(" / "):"";els.title.title=els.title.textContent;try{for(const f of files)events.push(...parseStream(await innerStream(f),f.name));renderList();renderPreview()}catch(e){els.msg.textContent=`読込エラー: ${e.message}`;els.msg.className="message show"}};
+els.files.onchange=async()=>{
+  els.msg.className="message";events=[];loadedFiles=[];selected.clear();previewIndex=0;
+  els.list.scrollTop=0;els.list.scrollLeft=0;
+  const files=[...els.files.files];
+  try{
+    for(const [fileIndex,f] of files.entries()){
+      const parsed=parseStream(await innerStream(f),f.name);
+      loadedFiles.push({name:f.name});
+      for(const event of parsed)events.push({...event,fileIndex});
+    }
+    renderList();renderPreview();
+  }catch(e){
+    renderList();renderPreview();
+    els.msg.textContent=`読込エラー: ${e.message}`;els.msg.className="message show";
+  }
+};
 async function exportImages(format){
   if(exportInProgress||!selected.size||!["png","svg"].includes(format))return;
   const button=format==="png"?els.downloadPng:els.downloadSvg,original=button.textContent;
